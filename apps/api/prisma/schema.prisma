@@ -1,0 +1,592 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pg_trgm, pgcrypto]
+}
+
+enum UserRole {
+  WORKER
+  BUSINESS_OWNER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETION_REQUESTED
+}
+
+enum OtpPurpose {
+  LOGIN
+  RECOVERY
+  ASSISTED
+}
+
+enum BusinessVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum JobStatus {
+  DRAFT
+  PENDING_REVIEW
+  ACTIVE
+  PAUSED
+  CLOSED
+  EXPIRED
+  REJECTED
+}
+
+enum PaymentType {
+  PER_PIECE
+  HOURLY
+  DAILY
+  MONTHLY
+  FIXED
+}
+
+enum WorkMode {
+  ONSITE
+  REMOTE
+  HYBRID
+}
+
+enum ApplicationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum ReportTargetType {
+  JOB
+  BUSINESS
+  USER
+  CONTACT_INVALID
+}
+
+enum ReportStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+model User {
+  id                String     @id @default(uuid()) @db.Uuid
+  mobile            String     @unique
+  email             String?
+  role              UserRole   @default(WORKER)
+  status            UserStatus @default(ACTIVE)
+  preferredLanguage String     @default("mr") @map("preferred_language")
+  mfaEnabled        Boolean    @default(false) @map("mfa_enabled")
+  mfaSecretEnc      String?    @map("mfa_secret_enc")
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sessions               Session[]
+  workerProfile          WorkerProfile?
+  ownedBusinesses        Business[]              @relation("BusinessOwner")
+  categoryRequests       CategoryRequest[]
+  notifications          Notification[]
+  notificationPreference NotificationPreference?
+  deviceTokens           DeviceToken[]
+  reportsFiled           Report[]                @relation("ReportReporter")
+  reportsAssigned        Report[]                @relation("ReportAssignee")
+  blocksInitiated        UserBlock[]             @relation("UserBlocker")
+  blocksReceived         UserBlock[]             @relation("UserBlocked")
+  auditLogs              AuditLog[]
+  recoveryRequests       AccountRecoveryRequest[]
+  idempotencyKeys        IdempotencyKey[]
+  savedJobs              SavedJob[]
+
+  @@index([role, status])
+  @@map("users")
+}
+
+model OtpChallenge {
+  id            String     @id @default(uuid()) @db.Uuid
+  mobile        String
+  codeHash      String     @map("code_hash")
+  purpose       OtpPurpose @default(LOGIN)
+  attempts      Int        @default(0)
+  maxAttempts   Int        @default(5) @map("max_attempts")
+  expiresAt     DateTime   @map("expires_at") @db.Timestamptz(6)
+  cooldownUntil DateTime   @map("cooldown_until") @db.Timestamptz(6)
+  consumedAt    DateTime?  @map("consumed_at") @db.Timestamptz(6)
+  ipHash        String?    @map("ip_hash")
+  deviceId      String?    @map("device_id")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([mobile, createdAt(sort: Desc)])
+  @@map("otp_challenges")
+}
+
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  refreshTokenHash String    @map("refresh_token_hash")
+  mfaVerified      Boolean   @default(false) @map("mfa_verified")
+  deviceInfo       String?   @map("device_info")
+  ipHash           String?   @map("ip_hash")
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(6)
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("sessions")
+}
+
+model AccountRecoveryRequest {
+  id         String    @id @default(uuid()) @db.Uuid
+  oldMobile  String    @map("old_mobile")
+  newMobile  String    @map("new_mobile")
+  userId     String?   @map("user_id") @db.Uuid
+  notes      String
+  status     String    @default("PENDING")
+  reviewedBy String?   @map("reviewed_by") @db.Uuid
+  reviewedAt DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@map("account_recovery_requests")
+}
+
+model ServiceArea {
+  id              String   @id @default(uuid()) @db.Uuid
+  code            String
+  name            String
+  taluka          String
+  district        String
+  state           String
+  source          String
+  boundaryVersion String   @map("boundary_version")
+  effectiveDate   DateTime @map("effective_date") @db.Date
+  boundaryGeojson Json?    @map("boundary_geojson")
+  isPlaceholder   Boolean  @default(true) @map("is_placeholder")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  villages Village[]
+
+  @@unique([code, boundaryVersion])
+  @@map("service_areas")
+}
+
+model Village {
+  id            String   @id @default(uuid()) @db.Uuid
+  serviceAreaId String   @map("service_area_id") @db.Uuid
+  canonicalName String   @map("canonical_name")
+  marathiName   String?  @map("marathi_name")
+  hindiName     String?  @map("hindi_name")
+  aliases       String[] @default([])
+  pincode       String?
+  centroidLat   Float?   @map("centroid_lat")
+  centroidLng   Float?   @map("centroid_lng")
+  isPlaceholder Boolean  @default(true) @map("is_placeholder")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  serviceArea       ServiceArea        @relation(fields: [serviceAreaId], references: [id])
+  workerProfiles    WorkerProfile[]
+  businessLocations BusinessLocation[]
+  jobs              Job[]
+
+  @@index([serviceAreaId, isActive])
+  @@map("villages")
+}
+
+model WorkerProfile {
+  id                   String    @id @default(uuid()) @db.Uuid
+  userId               String    @unique @map("user_id") @db.Uuid
+  displayName          String    @map("display_name")
+  villageId            String?   @map("village_id") @db.Uuid
+  experienceLevel      String    @default("FRESHER") @map("experience_level")
+  availabilityStatus   String    @default("AVAILABLE") @map("availability_status")
+  photoKey             String?   @map("photo_key")
+  isAdultConfirmed     Boolean   @default(false) @map("is_adult_confirmed")
+  sharePhoneConsent    Boolean   @default(false) @map("share_phone_consent")
+  shareWhatsappConsent Boolean   @default(false) @map("share_whatsapp_consent")
+  profileCompletedAt   DateTime? @map("profile_completed_at") @db.Timestamptz(6)
+  lastReviewedAt       DateTime? @map("last_reviewed_at") @db.Timestamptz(6)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  village      Village?      @relation(fields: [villageId], references: [id])
+  skills       WorkerSkill[]
+  applications Application[]
+
+  @@index([villageId, availabilityStatus])
+  @@map("worker_profiles")
+}
+
+model WorkerSkill {
+  workerId   String   @map("worker_id") @db.Uuid
+  categoryId String   @map("category_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  worker   WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  category Category      @relation(fields: [categoryId], references: [id])
+
+  @@id([workerId, categoryId])
+  @@map("worker_skills")
+}
+
+model Business {
+  id                 String                     @id @default(uuid()) @db.Uuid
+  ownerUserId        String                     @map("owner_user_id") @db.Uuid
+  name               String
+  businessType       String                     @map("business_type")
+  primaryCategoryId  String                     @map("primary_category_id") @db.Uuid
+  description        String?
+  gstNumber          String?                    @map("gst_number")
+  gstRequired        Boolean                    @default(false) @map("gst_required")
+  photoKey           String?                    @map("photo_key")
+  contactPhone       String?                    @map("contact_phone")
+  contactWhatsapp    String?                    @map("contact_whatsapp")
+  verificationStatus BusinessVerificationStatus @default(PENDING) @map("verification_status")
+  riskFlags          String[]                   @default([]) @map("risk_flags")
+  verifiedBy         String?                    @map("verified_by") @db.Uuid
+  verifiedAt         DateTime?                  @map("verified_at") @db.Timestamptz(6)
+  rejectionReason    String?                    @map("rejection_reason")
+  correctionNotes    String?                    @map("correction_notes")
+  duplicateOfId      String?                    @map("duplicate_of_id") @db.Uuid
+  createdAt          DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  owner           User               @relation("BusinessOwner", fields: [ownerUserId], references: [id])
+  primaryCategory Category           @relation(fields: [primaryCategoryId], references: [id])
+  locations       BusinessLocation[]
+  jobs            Job[]
+
+  @@index([verificationStatus, createdAt])
+  @@map("businesses")
+}
+
+model BusinessLocation {
+  id                 String                     @id @default(uuid()) @db.Uuid
+  businessId         String                     @map("business_id") @db.Uuid
+  branchName         String                     @default("Main Branch") @map("branch_name")
+  isPrimary          Boolean                    @default(true) @map("is_primary")
+  villageId          String                     @map("village_id") @db.Uuid
+  addressLine        String                     @map("address_line")
+  landmark           String?
+  pincode            String?
+  lat                Float?
+  lng                Float?
+  visibilityMode     String                     @default("LOCALITY_ONLY") @map("visibility_mode")
+  verificationStatus BusinessVerificationStatus @default(PENDING) @map("verification_status")
+  createdAt          DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  village  Village  @relation(fields: [villageId], references: [id])
+  jobs     Job[]
+
+  @@index([businessId, villageId])
+  @@map("business_locations")
+}
+
+model Category {
+  id             String    @id @default(uuid()) @db.Uuid
+  parentId       String?   @map("parent_id") @db.Uuid
+  slug           String    @unique
+  normalizedName String    @map("normalized_name")
+  iconKey        String    @default("briefcase") @map("icon_key")
+  sortOrder      Int       @default(100) @map("sort_order")
+  isActive       Boolean   @default(true) @map("is_active")
+  retiredAt      DateTime? @map("retired_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  parent           Category?             @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children         Category[]            @relation("CategoryHierarchy")
+  translations     CategoryTranslation[]
+  synonyms         SearchSynonym[]
+  workerSkills     WorkerSkill[]
+  businesses       Business[]
+  jobsPrimary      Job[]                 @relation("JobCategory")
+  jobsSubcategory  Job[]                 @relation("JobSubcategory")
+  categoryRequests CategoryRequest[]     @relation("RequestedParent")
+  resolvedRequests CategoryRequest[]     @relation("ResolvedCategory")
+
+  @@index([parentId, isActive, sortOrder])
+  @@map("categories")
+}
+
+model CategoryTranslation {
+  id                String   @id @default(uuid()) @db.Uuid
+  categoryId        String   @map("category_id") @db.Uuid
+  locale            String
+  displayName       String   @map("display_name")
+  description       String?
+  needsNativeReview Boolean  @default(true) @map("needs_native_review")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, locale])
+  @@map("category_translations")
+}
+
+model SearchSynonym {
+  id                String   @id @default(uuid()) @db.Uuid
+  categoryId        String?  @map("category_id") @db.Uuid
+  locale            String
+  term              String
+  normalizedTerm    String   @map("normalized_term")
+  canonicalGroup    String   @map("canonical_group")
+  needsNativeReview Boolean  @default(true) @map("needs_native_review")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@unique([locale, normalizedTerm])
+  @@map("search_synonyms")
+}
+
+model CategoryRequest {
+  id                 String    @id @default(uuid()) @db.Uuid
+  requesterUserId    String    @map("requester_user_id") @db.Uuid
+  requesterRole      UserRole  @map("requester_role")
+  requestedName      String    @map("requested_name")
+  parentCategoryId   String?   @map("parent_category_id") @db.Uuid
+  contextNotes       String?   @map("context_notes")
+  status             String    @default("PENDING")
+  reviewedBy         String?   @map("reviewed_by") @db.Uuid
+  reviewedAt         DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  resolvedCategoryId String?   @map("resolved_category_id") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  requester        User      @relation(fields: [requesterUserId], references: [id])
+  parentCategory   Category? @relation("RequestedParent", fields: [parentCategoryId], references: [id])
+  resolvedCategory Category? @relation("ResolvedCategory", fields: [resolvedCategoryId], references: [id])
+
+  @@index([status, createdAt])
+  @@map("category_requests")
+}
+
+model Job {
+  id                  String      @id @default(uuid()) @db.Uuid
+  businessId          String      @map("business_id") @db.Uuid
+  businessLocationId  String      @map("business_location_id") @db.Uuid
+  categoryId          String      @map("category_id") @db.Uuid
+  subcategoryId       String?     @map("subcategory_id") @db.Uuid
+  villageId           String      @map("village_id") @db.Uuid
+  title               String
+  description         String
+  instructionAudioKey String?     @map("instruction_audio_key")
+  workerCount         Int         @map("worker_count")
+  acceptedCount       Int         @default(0) @map("accepted_count")
+  paymentType         PaymentType @map("payment_type")
+  rateAmount          Decimal     @map("rate_amount") @db.Decimal(12, 2)
+  currency            String      @default("INR")
+  paymentUnit         String      @map("payment_unit")
+  workMode            WorkMode    @default(ONSITE) @map("work_mode")
+  startDate           DateTime?   @map("start_date") @db.Timestamptz(6)
+  deadlineAt          DateTime?   @map("deadline_at") @db.Timestamptz(6)
+  shiftDetails        String?     @map("shift_details")
+  contactModes        String[]    @default(["PHONE", "WHATSAPP"]) @map("contact_modes")
+  status              JobStatus   @default(DRAFT)
+  version             Int         @default(1)
+  riskFlags           String[]    @default([]) @map("risk_flags")
+  publishedAt         DateTime?   @map("published_at") @db.Timestamptz(6)
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  business         Business         @relation(fields: [businessId], references: [id])
+  businessLocation BusinessLocation @relation(fields: [businessLocationId], references: [id])
+  category         Category         @relation("JobCategory", fields: [categoryId], references: [id])
+  subcategory      Category?        @relation("JobSubcategory", fields: [subcategoryId], references: [id])
+  village          Village          @relation(fields: [villageId], references: [id])
+  revisions        JobRevision[]
+  applications     Application[]
+  savedByWorkers   SavedJob[]
+
+  @@index([status, villageId, categoryId, deadlineAt])
+  @@map("jobs")
+}
+
+model JobRevision {
+  id            String   @id @default(uuid()) @db.Uuid
+  jobId         String   @map("job_id") @db.Uuid
+  version       Int
+  changedBy     String   @map("changed_by") @db.Uuid
+  changedFields String[] @map("changed_fields")
+  snapshot      Json
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, version])
+  @@map("job_revisions")
+}
+
+model SavedJob {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  jobId     String   @map("job_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  job  Job  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, jobId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("saved_jobs")
+}
+
+model Application {
+  id                   String            @id @default(uuid()) @db.Uuid
+  jobId                String            @map("job_id") @db.Uuid
+  workerId             String            @map("worker_id") @db.Uuid
+  jobVersionApplied    Int               @default(1) @map("job_version_applied")
+  status               ApplicationStatus @default(PENDING)
+  workerContactConsent Boolean           @default(false) @map("worker_contact_consent")
+  ownerContactConsent  Boolean           @default(false) @map("owner_contact_consent")
+  decisionReasonCode   String?           @map("decision_reason_code")
+  decisionNotePublic   String?           @map("decision_note_public")
+  decidedBy            String?           @map("decided_by") @db.Uuid
+  decidedAt            DateTime?         @map("decided_at") @db.Timestamptz(6)
+  withdrawnAt          DateTime?         @map("withdrawn_at") @db.Timestamptz(6)
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  job        Job           @relation(fields: [jobId], references: [id])
+  worker     WorkerProfile @relation(fields: [workerId], references: [id])
+
+  @@unique([jobId, workerId])
+  @@index([jobId, status])
+  @@index([workerId, status])
+  @@map("applications")
+}
+
+model Notification {
+  id              String    @id @default(uuid()) @db.Uuid
+  recipientUserId String    @map("recipient_user_id") @db.Uuid
+  eventId         String    @unique @map("event_id")
+  type            String
+  channel         String    @default("IN_APP")
+  payload         Json
+  deliveryStatus  String    @default("PENDING") @map("delivery_status")
+  attempts        Int       @default(0)
+  readAt          DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  recipient User @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+
+  @@index([recipientUserId, readAt, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  userId            String   @id @map("user_id") @db.Uuid
+  pushEnabled       Boolean  @default(true) @map("push_enabled")
+  smsEnabled        Boolean  @default(true) @map("sms_enabled")
+  jobUpdatesEnabled Boolean  @default(true) @map("job_updates_enabled")
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+model DeviceToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  platform   String
+  fcmToken   String   @unique @map("fcm_token")
+  isActive   Boolean  @default(true) @map("is_active")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@map("device_tokens")
+}
+
+model Report {
+  id              String           @id @default(uuid()) @db.Uuid
+  reporterUserId  String           @map("reporter_user_id") @db.Uuid
+  targetType      ReportTargetType @map("target_type")
+  targetId        String           @map("target_id") @db.Uuid
+  category        String
+  severity        String           @default("MEDIUM")
+  description     String
+  evidenceKeys    String[]         @default([]) @map("evidence_keys")
+  status          ReportStatus     @default(OPEN)
+  assignedAdminId String?          @map("assigned_admin_id") @db.Uuid
+  slaDueAt        DateTime?        @map("sla_due_at") @db.Timestamptz(6)
+  resolutionNote  String?          @map("resolution_note")
+  resolvedAt      DateTime?        @map("resolved_at") @db.Timestamptz(6)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reporter      User  @relation("ReportReporter", fields: [reporterUserId], references: [id])
+  assignedAdmin User? @relation("ReportAssignee", fields: [assignedAdminId], references: [id])
+
+  @@index([status, severity, slaDueAt])
+  @@map("reports")
+}
+
+model UserBlock {
+  blockerUserId String   @map("blocker_user_id") @db.Uuid
+  blockedUserId String   @map("blocked_user_id") @db.Uuid
+  reason        String?
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  blocker User @relation("UserBlocker", fields: [blockerUserId], references: [id], onDelete: Cascade)
+  blocked User @relation("UserBlocked", fields: [blockedUserId], references: [id], onDelete: Cascade)
+
+  @@id([blockerUserId, blockedUserId])
+  @@map("user_blocks")
+}
+
+model AuditLog {
+  id            String   @id @default(uuid()) @db.Uuid
+  actorUserId   String?  @map("actor_user_id") @db.Uuid
+  actorRole     String   @map("actor_role")
+  action        String
+  entityType    String   @map("entity_type")
+  entityId      String   @map("entity_id")
+  beforeSummary Json?    @map("before_summary")
+  afterSummary  Json?    @map("after_summary")
+  requestId     String?  @map("request_id")
+  ipHash        String?  @map("ip_hash")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
+
+model IdempotencyKey {
+  key            String
+  userId         String   @map("user_id") @db.Uuid
+  method         String
+  path           String
+  requestHash    String   @map("request_hash")
+  responseStatus Int      @map("response_status")
+  responseBody   Json     @map("response_body")
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([key, userId, path])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}

@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "KaamSetu",
+    "slug": "kaamsetu-worker",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "in.kaamsetu.worker"
+    }
+  }
+}
