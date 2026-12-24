@@ -6,6 +6,7 @@ import { UserRole } from '@kaamsetu/shared';
 import { getDashboardPathForRole, useAuth } from '@/components/AuthProvider';
 import { CategoryVisual } from '@/components/CategoryVisual';
 import { useI18n } from '@/components/I18nProvider';
+import { NavyWaveHeader } from '@/components/NavyWaveHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ScreenState';
 import { apiFetch } from '@/lib/api';
 
@@ -192,8 +193,8 @@ export default function MyApplicationsPage() {
 
   return (
     <div style={{ display: 'grid', gap: '18px', paddingBottom: '28px' }}>
-      <section style={{ background: 'var(--ks-navy)', color: '#FFFFFF', padding: '20px 0' }}>
-        <div className="ks-container" style={{ display: 'grid', gap: '14px' }}>
+      <NavyWaveHeader paddingTop="20px" paddingBottom="16px">
+        <div style={{ display: 'grid', gap: '14px' }}>
           <div
             style={{
               display: 'flex',
@@ -230,7 +231,7 @@ export default function MyApplicationsPage() {
             ))}
           </div>
         </div>
-      </section>
+      </NavyWaveHeader>
 
       <div className="ks-container" style={{ display: 'grid', gap: '14px', maxWidth: '880px' }}>
         {actionMsg && <div className="ks-badge-warn">{actionMsg}</div>}
@@ -255,7 +256,12 @@ export default function MyApplicationsPage() {
             return (
               <article key={item.id} className="ks-card" style={{ display: 'grid', gap: '12px' }}>
                 <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-                  <CategoryVisual iconKey={item.job.category?.iconKey ?? 'package'} size={54} />
+                  <CategoryVisual
+                    iconKey={item.job.category?.iconKey ?? 'package'}
+                    size={58}
+                    variant="photo"
+                    alt={item.job.title}
+                  />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div
                       style={{
@@ -378,6 +384,14 @@ export default function MyApplicationsPage() {
                         {t.applications.withdrawButton}
                       </button>
                     )}
+
+                    <Link
+                      href={`/help?targetType=BUSINESS&targetId=${item.job.business.id}#report`}
+                      className="ks-btn ks-btn-outline"
+                      style={{ color: 'var(--ks-error)', borderColor: '#FECACA' }}
+                    >
+                      {t.reports.submitReport}
+                    </Link>
                   </div>
                 )}
 

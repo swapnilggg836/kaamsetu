@@ -231,19 +231,22 @@ export class AuthService {
       const rawRefreshToken = randomBytes(48).toString('base64url');
       const refreshTokenHash = hashSecret(rawRefreshToken);
       const refreshExpiresAt = new Date(now.getTime() + env.JWT_REFRESH_TTL_SECONDS * 1000);
+      const isAdminUser = (ADMIN_ROLES as readonly string[]).includes(user.role);
+      const bypassDevMfa =
+        isAdminUser && env.NODE_ENV !== 'production' && env.ADMIN_MFA_REQUIRED === 'false';
 
       const session = await tx.session.create({
         data: {
           userId: user.id,
           refreshTokenHash,
-          mfaVerified: false,
+          mfaVerified: bypassDevMfa,
           deviceInfo: params.deviceInfo ?? null,
           ipHash: params.ip ? hashSecret(params.ip).slice(0, 16) : null,
           expiresAt: refreshExpiresAt,
         },
       });
 
-      return { user, session, rawRefreshToken, isNewUser };
+      return { user, session, rawRefreshToken, isNewUser, bypassDevMfa };
     });
 
     const accessToken = await this.signAccessToken(result.user.id, result.session.id);
@@ -266,7 +269,7 @@ export class AuthService {
       refreshToken: result.rawRefreshToken,
       expiresInSeconds: env.JWT_ACCESS_TTL_SECONDS,
       isNewUser: result.isNewUser,
-      mfaRequired: isAdmin,
+      mfaRequired: isAdmin && !result.bypassDevMfa,
       user: {
         id: result.user.id,
         mobileMasked: maskMobile(result.user.mobile),

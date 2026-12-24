@@ -5,6 +5,7 @@ import { PaymentType, UserRole, WorkMode } from '@kaamsetu/shared';
 import { useAuth } from '@/components/AuthProvider';
 import { useI18n } from '@/components/I18nProvider';
 import { JobCard, JobCardData } from '@/components/JobCard';
+import { NavyWaveHeader } from '@/components/NavyWaveHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ScreenState';
 import { ApiCategoryItem, ApiVillageItem, apiFetch } from '@/lib/api';
 
@@ -133,9 +134,9 @@ export default function JobsSearchPage() {
 
   return (
     <div style={{ display: 'grid', gap: '20px', paddingBottom: '28px' }}>
-      {/* Navy Top Search Bar Header (Screen 4 showcase style) */}
-      <section style={{ background: 'var(--ks-navy)', color: '#FFFFFF', padding: '20px 0' }}>
-        <div className="ks-container" style={{ display: 'grid', gap: '14px' }}>
+      {/* Navy Top Search Bar Header with Yellow Wave Curve (Screen 4 showcase style) */}
+      <NavyWaveHeader paddingTop="20px" paddingBottom="18px">
+        <div style={{ display: 'grid', gap: '14px' }}>
           <div
             style={{
               display: 'flex',
@@ -222,7 +223,7 @@ export default function JobsSearchPage() {
             ))}
           </div>
         </div>
-      </section>
+      </NavyWaveHeader>
 
       <div className="ks-container" style={{ display: 'grid', gap: '18px' }}>
         {showFilters && (

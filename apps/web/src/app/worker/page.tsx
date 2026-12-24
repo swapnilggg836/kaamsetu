@@ -8,6 +8,7 @@ import { getDashboardPathForRole, useAuth } from '@/components/AuthProvider';
 import { CategoryVisual } from '@/components/CategoryVisual';
 import { useI18n } from '@/components/I18nProvider';
 import { JobCard, JobCardData } from '@/components/JobCard';
+import { NavyWaveHeader } from '@/components/NavyWaveHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ScreenState';
 import { ApiCategoryItem, apiFetch } from '@/lib/api';
 
@@ -31,6 +32,7 @@ export default function WorkerDashboardPage() {
   const [profile, setProfile] = useState<WorkerProfileSummary | null>(null);
   const [categories, setCategories] = useState<ApiCategoryItem[]>([]);
   const [jobs, setJobs] = useState<JobCardData[]>([]);
+  const [savedIds, setSavedIds] = useState<string[]>([]);
   const [appCount, setAppCount] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
@@ -39,27 +41,51 @@ export default function WorkerDashboardPage() {
 
   const loadDashboard = useCallback(async () => {
     if (!token || !user || user.role !== UserRole.WORKER) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setError(t.offline.offlineBanner);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      const [cats, jobRes, prof, apps, notif] = await Promise.all([
+      const [cats, jobRes, prof, apps, notif, savedList] = await Promise.all([
         apiFetch<ApiCategoryItem[]>(`/categories?locale=${locale}`, { locale }),
         apiFetch<{ items: JobCardData[] }>(`/jobs/search?locale=${locale}&limit=6`, { locale }),
         apiFetch<WorkerProfileSummary | null>('/me/worker-profile', { token, locale }),
         apiFetch<Array<{ id: string }>>('/me/applications', { token, locale }),
         apiFetch<{ unreadCount: number }>('/me/notifications?limit=1', { token, locale }),
+        apiFetch<Array<{ id: string }>>(`/me/saved-jobs?locale=${locale}`, { token, locale }).catch(
+          () => [],
+        ),
       ]);
       setCategories(cats);
       setJobs(jobRes.items);
       setProfile(prof && typeof prof.id === 'string' ? prof : null);
       setAppCount(apps.length);
       setUnreadCount(notif.unreadCount);
+      setSavedIds(Array.isArray(savedList) ? savedList.map((j) => j.id) : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : t.dashboard.loadError);
     } finally {
       setLoading(false);
     }
-  }, [token, user, locale, t.dashboard.loadError]);
+  }, [token, user, locale, t.dashboard.loadError, t.offline.offlineBanner]);
+
+  const toggleSave = async (jobId: string) => {
+    if (!token) return;
+    const isSaved = savedIds.includes(jobId);
+    try {
+      await apiFetch(`/me/saved-jobs/${jobId}`, {
+        method: isSaved ? 'DELETE' : 'POST',
+        token,
+        locale,
+      });
+      setSavedIds((prev) => (isSaved ? prev.filter((id) => id !== jobId) : [...prev, jobId]));
+    } catch {
+      // ignore transient toggle error
+    }
+  };
 
   useEffect(() => {
     if (!authLoading && token && user?.role === UserRole.WORKER) {
@@ -116,15 +142,9 @@ export default function WorkerDashboardPage() {
 
   return (
     <div style={{ display: 'grid', gap: '20px', paddingBottom: '28px' }}>
-      {/* Screen 3 Showcase Top Banner */}
-      <section
-        style={{
-          background: 'linear-gradient(135deg, #17324D 0%, #23496D 100%)',
-          color: '#FFFFFF',
-          padding: '24px 0 28px',
-        }}
-      >
-        <div className="ks-container" style={{ display: 'grid', gap: '16px' }}>
+      {/* Screen 3 Showcase Top Banner with Navy + Yellow Wave */}
+      <NavyWaveHeader paddingTop="22px" paddingBottom="20px">
+        <div style={{ display: 'grid', gap: '16px' }}>
           <div
             style={{
               display: 'flex',
@@ -224,7 +244,7 @@ export default function WorkerDashboardPage() {
             </button>
           </form>
         </div>
-      </section>
+      </NavyWaveHeader>
 
       <div className="ks-container" style={{ display: 'grid', gap: '20px' }}>
         {error && <ErrorState message={error} onRetry={() => void loadDashboard()} />}
@@ -348,7 +368,12 @@ export default function WorkerDashboardPage() {
                     textAlign: 'center',
                   }}
                 >
-                  <CategoryVisual iconKey={cat.iconKey} size={50} />
+                  <CategoryVisual
+                    iconKey={cat.iconKey}
+                    size={56}
+                    variant="photo"
+                    alt={cat.displayName}
+                  />
                   <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--ks-navy)' }}>
                     {cat.displayName}
                   </span>
@@ -383,7 +408,22 @@ export default function WorkerDashboardPage() {
               }}
             >
               {jobs.map((job) => (
-                <JobCard key={job.id} job={job} />
+                <JobCard
+                  key={job.id}
+                  job={job}
+                  rightAction={
+                    <button
+                      type="button"
+                      onClick={() => void toggleSave(job.id)}
+                      className="ks-btn ks-btn-outline"
+                      style={{ minHeight: '34px', padding: '4px 10px', fontSize: '12px' }}
+                    >
+                      {savedIds.includes(job.id)
+                        ? `★ ${t.dashboard.unsaveJobBtn}`
+                        : `☆ ${t.dashboard.saveJobBtn}`}
+                    </button>
+                  }
+                />
               ))}
             </div>
           )}

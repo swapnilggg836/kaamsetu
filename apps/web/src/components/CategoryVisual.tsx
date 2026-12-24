@@ -7,27 +7,125 @@ const VISUAL_MAP: Record<
     accent: string;
     fg: string;
     badge: 'textile' | 'shop' | 'packing' | 'tools' | 'clean';
+    photo: string;
   }
 > = {
-  shirt: { bg: '#FCE7F3', accent: '#DB2777', fg: '#831843', badge: 'textile' },
-  sparkles: { bg: '#FFF4C7', accent: '#D97706', fg: '#17324D', badge: 'textile' },
-  layers: { bg: '#FEF3C7', accent: '#B45309', fg: '#17324D', badge: 'textile' },
-  package: { bg: '#E0F2FE', accent: '#0284C7', fg: '#17324D', badge: 'packing' },
-  'check-circle': { bg: '#DCFCE7', accent: '#16A34A', fg: '#14532D', badge: 'textile' },
-  store: { bg: '#FEF3C7', accent: '#E4B84F', fg: '#17324D', badge: 'shop' },
-  'shopping-bag': { bg: '#FFEDD5', accent: '#EA580C', fg: '#7C2D12', badge: 'shop' },
-  box: { bg: '#DBEAFE', accent: '#2563EB', fg: '#1E3A8A', badge: 'packing' },
-  wrench: { bg: '#E2E8F0', accent: '#475569', fg: '#1E293B', badge: 'tools' },
-  truck: { bg: '#DCFCE7', accent: '#16834A', fg: '#14532D', badge: 'clean' },
+  shirt: {
+    bg: '#FCE7F3',
+    accent: '#DB2777',
+    fg: '#831843',
+    badge: 'textile',
+    photo: '/images/cat-saree-textile.jpg',
+  },
+  sparkles: {
+    bg: '#FFF4C7',
+    accent: '#D97706',
+    fg: '#17324D',
+    badge: 'textile',
+    photo: '/images/cat-saree-textile.jpg',
+  },
+  layers: {
+    bg: '#FEF3C7',
+    accent: '#B45309',
+    fg: '#17324D',
+    badge: 'packing',
+    photo: '/images/cat-packing.jpg',
+  },
+  package: {
+    bg: '#E0F2FE',
+    accent: '#0284C7',
+    fg: '#17324D',
+    badge: 'packing',
+    photo: '/images/cat-packing.jpg',
+  },
+  'check-circle': {
+    bg: '#DCFCE7',
+    accent: '#16A34A',
+    fg: '#14532D',
+    badge: 'textile',
+    photo: '/images/cat-saree-textile.jpg',
+  },
+  store: {
+    bg: '#FEF3C7',
+    accent: '#E4B84F',
+    fg: '#17324D',
+    badge: 'shop',
+    photo: '/images/cat-shop-helper.jpg',
+  },
+  'shopping-bag': {
+    bg: '#FFEDD5',
+    accent: '#EA580C',
+    fg: '#7C2D12',
+    badge: 'shop',
+    photo: '/images/cat-shop-helper.jpg',
+  },
+  box: {
+    bg: '#DBEAFE',
+    accent: '#2563EB',
+    fg: '#1E3A8A',
+    badge: 'packing',
+    photo: '/images/cat-packing.jpg',
+  },
+  wrench: {
+    bg: '#E2E8F0',
+    accent: '#475569',
+    fg: '#1E293B',
+    badge: 'tools',
+    photo: '/images/cat-hardware.jpg',
+  },
+  truck: {
+    bg: '#DCFCE7',
+    accent: '#16A34A',
+    fg: '#14532D',
+    badge: 'clean',
+    photo: '/images/cat-hardware.jpg',
+  },
 };
 
-export function CategoryVisual({ iconKey, size = 56 }: { iconKey?: string | null; size?: number }) {
+export function getCategoryPhoto(iconKey?: string | null): string {
+  return (iconKey && VISUAL_MAP[iconKey]?.photo) || '/images/cat-shop-helper.jpg';
+}
+
+export function CategoryVisual({
+  iconKey,
+  size = 56,
+  variant = 'icon',
+  alt = '',
+}: {
+  iconKey?: string | null;
+  size?: number;
+  variant?: 'icon' | 'photo';
+  alt?: string;
+}) {
   const cfg = (iconKey && VISUAL_MAP[iconKey]) || {
     bg: '#E2E8F0',
     accent: '#17324D',
     fg: '#17324D',
     badge: 'shop' as const,
+    photo: '/images/cat-shop-helper.jpg',
   };
+
+  if (variant === 'photo') {
+    return (
+      <div
+        style={{
+          width: `${size}px`,
+          height: `${size}px`,
+          borderRadius: '14px',
+          overflow: 'hidden',
+          flexShrink: 0,
+          border: '1px solid rgba(23, 50, 77, 0.12)',
+          background: cfg.bg,
+        }}
+      >
+        <img
+          src={cfg.photo}
+          alt={alt}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div

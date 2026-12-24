@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ADMIN_ROLES, Locale, UserRole } from '@kaamsetu/shared';
+import { AdminTabKey, dispatchAdminTab } from '@/lib/admin-nav';
 import { useAuth } from './AuthProvider';
 import { BrandMark } from './BrandMark';
 import { SUPPORTED_LOCALES, useI18n } from './I18nProvider';
@@ -34,9 +35,9 @@ export function Navbar() {
   const navLinkStyle = (href: string) => {
     const active = pathname === href;
     return {
-      padding: '8px 12px',
+      padding: '8px 10px',
       borderRadius: '10px',
-      fontSize: '14px',
+      fontSize: '13.5px',
       fontWeight: active ? 700 : 600,
       color: active ? 'var(--ks-navy)' : 'var(--ks-text)',
       background: active ? 'var(--ks-pale-yellow)' : 'transparent',
@@ -50,6 +51,9 @@ export function Navbar() {
   const visitorLinks = [
     { href: '/', label: t.common.home },
     { href: '/jobs', label: t.nav.findWork },
+    { href: '/about', label: t.nav.about },
+    { href: '/how-it-works', label: t.nav.howItWorks },
+    { href: '/contact', label: t.nav.contact },
     { href: '/help', label: t.nav.help },
   ];
 
@@ -64,8 +68,11 @@ export function Navbar() {
 
   const ownerLinks = [
     { href: '/owner', label: t.nav.ownerDashboard },
-    { href: '/notifications', label: t.nav.notifications },
-    { href: '/reports', label: t.nav.reports },
+    { href: '/owner/post-job', label: t.nav.postJob },
+    { href: '/owner/jobs', label: t.nav.myJobs },
+    { href: '/owner/applicants', label: t.nav.applicants },
+    { href: '/owner/profile', label: t.nav.businessProfile },
+    { href: '/owner/notifications', label: t.nav.notifications },
   ];
 
   const activeLinks = isWorker ? workerLinks : isOwner ? ownerLinks : !isAdmin ? visitorLinks : [];
@@ -86,7 +93,7 @@ export function Navbar() {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '12px',
+          gap: '8px',
           minHeight: '68px',
         }}
       >
@@ -122,7 +129,7 @@ export function Navbar() {
         </Link>
 
         {/* Desktop Single-Line Navigation */}
-        <nav className="ks-nav-desktop" aria-label="Main navigation">
+        <nav className="ks-nav-desktop" aria-label="Main navigation" style={{ gap: '4px' }}>
           {activeLinks.map((item) => (
             <Link key={item.href} href={item.href} style={navLinkStyle(item.href)}>
               {item.label}
@@ -233,14 +240,37 @@ export function Navbar() {
           ))}
 
           {isAdmin && (
-            <Link
-              href="/admin"
-              onClick={() => setDrawerOpen(false)}
-              className="ks-btn ks-btn-outline"
-              style={{ justifyContent: 'flex-start' }}
-            >
-              {t.nav.adminPanel}
-            </Link>
+            <>
+              {(
+                [
+                  { key: 'OVERVIEW', label: t.nav.ownerDashboard },
+                  { key: 'USERS', label: t.nav.users },
+                  { key: 'SHOPS', label: t.nav.businesses },
+                  { key: 'VERIFICATION', label: t.nav.verification },
+                  { key: 'JOBS', label: t.nav.jobs },
+                  { key: 'CATEGORIES', label: t.nav.categories },
+                  { key: 'VILLAGES', label: t.nav.villages },
+                  { key: 'COMPLAINTS', label: t.nav.reports },
+                  { key: 'AUDIT', label: t.nav.auditLogs },
+                ] as Array<{ key: AdminTabKey; label: string }>
+              ).map((item) => (
+                <Link
+                  key={item.key}
+                  href={item.key === 'OVERVIEW' ? '/admin' : `/admin?tab=${item.key}`}
+                  onClick={(e) => {
+                    if (pathname === '/admin') {
+                      e.preventDefault();
+                      dispatchAdminTab(item.key);
+                    }
+                    setDrawerOpen(false);
+                  }}
+                  className="ks-btn ks-btn-outline"
+                  style={{ justifyContent: 'flex-start' }}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </>
           )}
 
           {!user ? (

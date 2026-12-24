@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { useI18n } from '@/components/I18nProvider';
+import { NavyWaveHeader } from '@/components/NavyWaveHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ScreenState';
 import { apiFetch } from '@/lib/api';
 
@@ -127,9 +128,8 @@ export default function NotificationsPage() {
 
   return (
     <div style={{ display: 'grid', gap: '18px', paddingBottom: '28px' }}>
-      <section style={{ background: 'var(--ks-navy)', color: '#FFFFFF', padding: '20px 0' }}>
+      <NavyWaveHeader paddingTop="20px" paddingBottom="16px">
         <div
-          className="ks-container"
           style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -139,8 +139,8 @@ export default function NotificationsPage() {
           }}
         >
           <div>
-            <h1 style={{ margin: '0 0 4px', fontSize: '22px' }}>{t.notifications.inboxTitle}</h1>
-            <div style={{ fontSize: '13px', color: 'var(--ks-pale-yellow)' }}>
+            <h1 style={{ margin: 0, fontSize: '22px' }}>{t.notifications.inboxTitle}</h1>
+            <div style={{ fontSize: '13px', color: 'var(--ks-pale-yellow)', marginTop: '4px' }}>
               {t.notifications.unreadLabel}: {unreadCount}
             </div>
           </div>
@@ -150,6 +150,10 @@ export default function NotificationsPage() {
               className="ks-btn ks-btn-primary"
               style={{ minHeight: '42px' }}
               onClick={async () => {
+                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                  setError(t.offline.offlineBanner);
+                  return;
+                }
                 await apiFetch('/me/notifications/read-all', { method: 'POST', token, locale });
                 await loadInbox();
               }}
@@ -158,7 +162,7 @@ export default function NotificationsPage() {
             </button>
           )}
         </div>
-      </section>
+      </NavyWaveHeader>
 
       <div className="ks-container" style={{ display: 'grid', gap: '14px', maxWidth: '820px' }}>
         <div className="ks-card" style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>

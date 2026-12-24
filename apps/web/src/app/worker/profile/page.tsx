@@ -208,6 +208,7 @@ export default function WorkerProfilePage() {
             style={{
               background: 'linear-gradient(135deg, #17324D 0%, #23496D 100%)',
               color: '#FFFFFF',
+              borderBottom: '4px solid var(--ks-yellow)',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
@@ -288,7 +289,12 @@ export default function WorkerProfilePage() {
                       border: '1px solid var(--ks-border)',
                     }}
                   >
-                    <CategoryVisual iconKey={s.iconKey} size={28} />
+                    <CategoryVisual
+                      iconKey={s.iconKey}
+                      size={32}
+                      variant="photo"
+                      alt={s.displayName}
+                    />
                     <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--ks-navy)' }}>
                       {s.displayName}
                     </span>
@@ -330,7 +336,7 @@ export default function WorkerProfilePage() {
               {t.worker.accountActionsTitle}
             </strong>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-              <Link href="/help" className="ks-btn ks-btn-outline">
+              <Link href="/worker/help" className="ks-btn ks-btn-outline">
                 {t.worker.helpLinkBtn}
               </Link>
               <button

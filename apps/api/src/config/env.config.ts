@@ -19,6 +19,7 @@ const envSchema = z.object({
   PUSH_PROVIDER: z.enum(['mock']).default('mock'),
   STORAGE_PROVIDER: z.enum(['mock']).default('mock'),
   GEOCODING_PROVIDER: z.enum(['mock']).default('mock'),
+  ADMIN_MFA_REQUIRED: z.enum(['true', 'false']).default('true'),
   CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:8081'),
 });
 

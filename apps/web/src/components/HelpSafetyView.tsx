@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ReportTargetType } from '@kaamsetu/shared';
 import { useAuth } from '@/components/AuthProvider';
 import { useI18n } from '@/components/I18nProvider';
+import { NavyWaveHeader } from '@/components/NavyWaveHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ScreenState';
 import { apiFetch } from '@/lib/api';
 
@@ -126,9 +127,8 @@ export function HelpSafetyView() {
 
   return (
     <div style={{ display: 'grid', gap: '20px', paddingBottom: '28px' }}>
-      <section style={{ background: 'var(--ks-navy)', color: '#FFFFFF', padding: '22px 0' }}>
+      <NavyWaveHeader paddingTop="22px" paddingBottom="22px">
         <div
-          className="ks-container"
           style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -137,12 +137,31 @@ export function HelpSafetyView() {
             flexWrap: 'wrap',
           }}
         >
-          <h1 style={{ margin: 0, fontSize: '22px' }}>{t.reports.title}</h1>
-          <Link href="/privacy" className="ks-btn ks-btn-outline" style={{ minHeight: '42px' }}>
-            {t.privacy.readPrivacyLink}
-          </Link>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <img
+              src="/images/support-agent.jpg"
+              alt={t.reports.title}
+              style={{
+                width: '56px',
+                height: '56px',
+                borderRadius: '50%',
+                objectFit: 'cover',
+                border: '2px solid var(--ks-yellow)',
+                flexShrink: 0,
+              }}
+            />
+            <h1 style={{ margin: 0, fontSize: '22px' }}>{t.reports.title}</h1>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <Link href="/safety" className="ks-btn ks-btn-outline" style={{ minHeight: '42px' }}>
+              {t.footer.safety}
+            </Link>
+            <Link href="/privacy" className="ks-btn ks-btn-outline" style={{ minHeight: '42px' }}>
+              {t.privacy.readPrivacyLink}
+            </Link>
+          </div>
         </div>
-      </section>
+      </NavyWaveHeader>
 
       <div className="ks-container" style={{ display: 'grid', gap: '18px', maxWidth: '880px' }}>
         {/* Safety Guideline Box */}
@@ -187,7 +206,7 @@ export function HelpSafetyView() {
               alignItems: 'start',
             }}
           >
-            <div className="ks-card" style={{ display: 'grid', gap: '10px' }}>
+            <div id="report" className="ks-card" style={{ display: 'grid', gap: '10px' }}>
               <h2 style={{ margin: 0, fontSize: '18px', color: 'var(--ks-navy)' }}>
                 {t.reports.submitReport}
               </h2>
@@ -252,7 +271,7 @@ export function HelpSafetyView() {
               </button>
             </div>
 
-            <div className="ks-card" style={{ display: 'grid', gap: '10px' }}>
+            <div id="report" className="ks-card" style={{ display: 'grid', gap: '10px' }}>
               <h2 style={{ margin: 0, fontSize: '18px', color: 'var(--ks-navy)' }}>
                 {t.reports.myReports} ({reports.length})
               </h2>

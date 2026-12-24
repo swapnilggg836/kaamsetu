@@ -65,6 +65,7 @@ export default function AdminLoginPage() {
       const res = await apiFetch<{
         accessToken: string;
         refreshToken: string;
+        mfaRequired?: boolean;
         user: { role: string; mfaEnabled: boolean };
       }>('/auth/otp/verify', {
         method: 'POST',
@@ -83,7 +84,11 @@ export default function AdminLoginPage() {
         return;
       }
 
-      await setSession(res.accessToken, res.refreshToken);
+      const loadedUser = await setSession(res.accessToken, res.refreshToken);
+      if (res.mfaRequired === false || loadedUser?.mfaVerified) {
+        router.push('/admin');
+        return;
+      }
       setActiveToken(res.accessToken);
       if (!res.user.mfaEnabled) {
         const setup = await apiFetch<{ secret: string }>('/auth/mfa/setup', {
@@ -259,7 +264,7 @@ export default function AdminLoginPage() {
                   void handleVerifyMfa();
                 }
               }}
-              placeholder="6-digit TOTP"
+              placeholder={t.auth.mfaCodePlaceholder}
               className="ks-input"
             />
 

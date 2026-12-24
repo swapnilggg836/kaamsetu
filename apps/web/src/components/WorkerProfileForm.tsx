@@ -220,6 +220,7 @@ export function WorkerProfileForm({ mode }: { mode: 'setup' | 'profile' }) {
         style={{
           background: 'linear-gradient(135deg, #17324D 0%, #23496D 100%)',
           color: '#FFFFFF',
+          borderBottom: '4px solid var(--ks-yellow)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -479,7 +480,12 @@ export function WorkerProfileForm({ mode }: { mode: 'setup' | 'profile' }) {
                         ✓
                       </span>
                     )}
-                    <CategoryVisual iconKey={item.iconKey} size={50} />
+                    <CategoryVisual
+                      iconKey={item.iconKey}
+                      size={56}
+                      variant="photo"
+                      alt={item.displayName}
+                    />
                     <span
                       style={{
                         fontSize: '13px',

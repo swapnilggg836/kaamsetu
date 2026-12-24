@@ -402,9 +402,15 @@ export default function JobDetailPage() {
             gap: '16px',
             flexWrap: 'wrap',
             color: '#FFFFFF',
+            borderBottom: '4px solid var(--ks-yellow)',
           }}
         >
-          <CategoryVisual iconKey={job.category.iconKey ?? 'package'} size={76} />
+          <CategoryVisual
+            iconKey={job.category.iconKey ?? 'package'}
+            size={84}
+            variant="photo"
+            alt={job.category.displayName}
+          />
           <div style={{ flex: 1, minWidth: '200px', display: 'grid', gap: '6px' }}>
             <span
               className="ks-pill"

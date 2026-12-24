@@ -6,6 +6,7 @@ import { UserRole } from '@kaamsetu/shared';
 import { getDashboardPathForRole, useAuth } from '@/components/AuthProvider';
 import { useI18n } from '@/components/I18nProvider';
 import { JobCard, JobCardData } from '@/components/JobCard';
+import { NavyWaveHeader } from '@/components/NavyWaveHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ScreenState';
 import { apiFetch } from '@/lib/api';
 
@@ -101,9 +102,8 @@ export default function SavedJobsPage() {
 
   return (
     <div style={{ display: 'grid', gap: '18px', paddingBottom: '28px' }}>
-      <section style={{ background: 'var(--ks-navy)', color: '#FFFFFF', padding: '20px 0' }}>
+      <NavyWaveHeader paddingTop="20px" paddingBottom="16px">
         <div
-          className="ks-container"
           style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -119,7 +119,7 @@ export default function SavedJobsPage() {
             {t.jobs.searchTitle} →
           </Link>
         </div>
-      </section>
+      </NavyWaveHeader>
 
       <div className="ks-container" style={{ display: 'grid', gap: '14px', maxWidth: '920px' }}>
         {error ? (

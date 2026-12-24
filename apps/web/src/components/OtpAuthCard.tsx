@@ -101,7 +101,7 @@ export function OtpAuthCard({ mode }: { mode: 'login' | 'register' }) {
       const loadedUser = await setSession(res.accessToken, res.refreshToken);
       const actualRole = loadedUser?.role ?? res.user.role;
       if ((ADMIN_ROLES as readonly string[]).includes(actualRole)) {
-        router.push('/admin/login');
+        router.push(loadedUser?.mfaVerified ? '/admin' : '/admin/login');
         return;
       }
       if (actualRole === UserRole.WORKER && !loadedUser?.workerProfile) {

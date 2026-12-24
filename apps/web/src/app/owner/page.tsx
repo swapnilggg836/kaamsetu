@@ -1,679 +1,442 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { PaymentType, UserRole, WorkMode } from '@kaamsetu/shared';
-import { getDashboardPathForRole, useAuth } from '@/components/AuthProvider';
+import { useCallback, useEffect, useState } from 'react';
+import { CategoryVisual } from '@/components/CategoryVisual';
 import { useI18n } from '@/components/I18nProvider';
-import { ApiCategoryItem, ApiVillageItem, apiFetch } from '@/lib/api';
+import { NavyWaveHeader } from '@/components/NavyWaveHeader';
+import { OwnerAuthGuard, OwnerVerificationPill, useOwnerBusinesses } from '@/components/OwnerShell';
+import { EmptyState, ErrorState, LoadingState } from '@/components/ScreenState';
+import { apiFetch } from '@/lib/api';
 
-interface BusinessItem {
-  id: string;
-  name: string;
-  businessType: string;
-  verificationStatus: string;
-  rejectionReason: string | null;
-  correctionNotes: string | null;
-  locations: Array<{
-    id: string;
-    branchName: string;
-    villageId: string;
-    verificationStatus: string;
-  }>;
-  _count?: { jobs: number };
-}
-
-interface OwnerJobItem {
+interface OwnerJobSummary {
   id: string;
   title: string;
   status: string;
   rateAmount: string | number;
   paymentUnit: string;
   workerCount: number;
-  acceptedCount?: number;
+  acceptedCount: number;
+  village?: { canonicalName: string; marathiName: string | null; hindiName: string | null };
+  category?: { iconKey: string | null };
 }
 
-interface OwnerApplicationItem {
+interface OwnerAppSummary {
   id: string;
   status: string;
-  pendingDurationHours: number;
-  contactUnlocked: boolean;
-  job: {
-    id: string;
-    title: string;
-    workerCount: number;
-    acceptedCount: number;
-    rateAmount?: number;
-    paymentUnit?: string;
-  };
-  worker: {
-    displayName: string;
-    experienceLevel: string;
-    availabilityStatus: string;
-    village: { canonicalName: string; marathiName: string | null } | null;
-  };
+  job: { id: string; title: string };
+  worker: { displayName: string; availabilityStatus: string };
 }
 
-export default function OwnerPortalPage() {
+function OwnerDashboardContent() {
   const { locale, t } = useI18n();
-  const { token, user, loading: authLoading } = useAuth();
+  const {
+    token,
+    businesses,
+    activeBiz,
+    selectedBizId,
+    setSelectedBizId,
+    loading: bizLoading,
+    error: bizError,
+    reloadBusinesses,
+  } = useOwnerBusinesses();
 
-  const [categories, setCategories] = useState<ApiCategoryItem[]>([]);
-  const [villages, setVillages] = useState<ApiVillageItem[]>([]);
-  const [businesses, setBusinesses] = useState<BusinessItem[]>([]);
-  const [selectedBizId, setSelectedBizId] = useState<string>('');
-  const [jobs, setJobs] = useState<OwnerJobItem[]>([]);
-  const [applications, setApplications] = useState<OwnerApplicationItem[]>([]);
-  const [appContacts, setAppContacts] = useState<
-    Record<string, { phone: string | null; whatsappUri: string | null }>
-  >({});
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [jobs, setJobs] = useState<OwnerJobSummary[]>([]);
+  const [apps, setApps] = useState<OwnerAppSummary[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [loadingData, setLoadingData] = useState(false);
+  const [dataError, setDataError] = useState<string | null>(null);
 
-  // Business registration form
-  const [bizName, setBizName] = useState('');
-  const [bizType, setBizType] = useState('');
-  const [bizCatId, setBizCatId] = useState('');
-  const [bizVillageId, setBizVillageId] = useState('');
-  const [bizAddress, setBizAddress] = useState('');
-
-  // Post job form
-  const [jobTitle, setJobTitle] = useState('');
-  const [jobDesc, setJobDesc] = useState('');
-  const [jobCatId, setJobCatId] = useState('');
-  const [paymentType, setPaymentType] = useState<PaymentType>(PaymentType.PER_PIECE);
-  const [rateAmount, setRateAmount] = useState('150');
-  const [paymentUnit, setPaymentUnit] = useState('per 100 sarees');
-  const [workerCount, setWorkerCount] = useState('2');
-  const [workMode, setWorkMode] = useState<WorkMode>(WorkMode.ONSITE);
-
-  useEffect(() => {
-    apiFetch<ApiCategoryItem[]>(`/categories?locale=${locale}`, { locale })
-      .then((cats) => {
-        setCategories(cats);
-        if (cats[0]) {
-          setBizCatId((prev) => prev || cats[0].id);
-          setJobCatId((prev) => prev || cats[0].id);
-        }
-      })
-      .catch(() => setCategories([]));
-    apiFetch<ApiVillageItem[]>('/service-area/villages', { locale })
-      .then((vs) => {
-        setVillages(vs);
-        if (vs[0]) setBizVillageId((prev) => prev || vs[0].id);
-      })
-      .catch(() => setVillages([]));
-  }, [locale]);
-
-  const loadBusinesses = async (authToken: string) => {
-    try {
-      const list = await apiFetch<BusinessItem[]>('/businesses/mine', { token: authToken, locale });
-      setBusinesses(list);
-      if (list[0]) {
-        setSelectedBizId((prev) => prev || list[0].id);
-      }
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : t.errors.UNAUTHORIZED);
-    }
-  };
-
-  useEffect(() => {
-    if (token && user && user.role === UserRole.BUSINESS_OWNER) {
-      void loadBusinesses(token);
-    }
-  }, [token, user]);
-
-  useEffect(() => {
+  const loadShopData = useCallback(async () => {
     if (!token || !selectedBizId) return;
-    apiFetch<OwnerJobItem[]>(`/businesses/${selectedBizId}/jobs`, { token, locale })
-      .then(setJobs)
-      .catch(() => setJobs([]));
-    apiFetch<{ items: OwnerApplicationItem[] }>(`/businesses/${selectedBizId}/applications`, {
-      token,
-      locale,
-    })
-      .then((res) => setApplications(res.items))
-      .catch(() => setApplications([]));
-  }, [token, selectedBizId, locale]);
-
-  if (authLoading) {
-    return (
-      <div className="ks-container" style={{ padding: '24px 16px' }}>
-        <p>{t.common.loading}</p>
-      </div>
-    );
-  }
-
-  if (!token || !user) {
-    return (
-      <div className="ks-container" style={{ padding: '24px 16px' }}>
-        <div className="ks-card" style={{ display: 'grid', gap: '12px', maxWidth: '480px' }}>
-          <p style={{ margin: 0 }}>{t.errors.UNAUTHORIZED}</p>
-          <Link href="/login?role=BUSINESS_OWNER" className="ks-btn ks-btn-primary">
-            {t.nav.login}
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  if (user.role !== UserRole.BUSINESS_OWNER) {
-    return (
-      <div className="ks-container" style={{ padding: '24px 16px' }}>
-        <div className="ks-card" style={{ display: 'grid', gap: '12px', maxWidth: '520px' }}>
-          <p style={{ margin: 0 }}>{t.dashboard.wrongRoleNotice}</p>
-          <Link href={getDashboardPathForRole(user.role)} className="ks-btn ks-btn-primary">
-            {t.dashboard.goToMyDashboard}
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  const handleRegisterBusiness = async () => {
-    setStatusMsg(null);
-    try {
-      await apiFetch('/businesses', {
-        method: 'POST',
-        token,
-        locale,
-        body: JSON.stringify({
-          name: bizName,
-          businessType: bizType,
-          primaryCategoryId: bizCatId,
-          primaryLocation: {
-            branchName: 'Main Branch',
-            villageId: bizVillageId,
-            addressLine: bizAddress,
-          },
-        }),
-      });
-      setBizName('');
-      setBizType('');
-      setBizAddress('');
-      setStatusMsg(t.dashboard.businessCreatedSuccess);
-      await loadBusinesses(token);
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : t.errors.VALIDATION_ERROR);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setDataError(t.offline.offlineBanner);
+      return;
     }
-  };
-
-  const handlePostJob = async () => {
-    if (!selectedBizId) return;
-    const biz = businesses.find((b) => b.id === selectedBizId);
-    const locId = biz?.locations[0]?.id;
-    if (!locId) return;
-
-    setStatusMsg(null);
+    setLoadingData(true);
+    setDataError(null);
     try {
-      await apiFetch(`/businesses/${selectedBizId}/jobs`, {
-        method: 'POST',
-        token,
-        locale,
-        body: JSON.stringify({
-          businessLocationId: locId,
-          categoryId: jobCatId,
-          title: jobTitle,
-          description: jobDesc,
-          workerCount: Number(workerCount),
-          paymentType,
-          rateAmount: Number(rateAmount),
-          paymentUnit,
-          workMode,
-          publishNow: true,
+      const [jobsRes, appsRes, notifRes] = await Promise.all([
+        apiFetch<OwnerJobSummary[]>(`/businesses/${selectedBizId}/jobs`, { token, locale }),
+        apiFetch<{ items: OwnerAppSummary[] }>(`/businesses/${selectedBizId}/applications`, {
+          token,
+          locale,
         }),
-      });
-      setJobTitle('');
-      setJobDesc('');
-      setStatusMsg(t.dashboard.jobPostedSuccess);
-      const refreshed = await apiFetch<OwnerJobItem[]>(`/businesses/${selectedBizId}/jobs`, {
-        token,
-        locale,
-      });
-      setJobs(refreshed);
+        apiFetch<{ unreadCount: number }>('/me/notifications?limit=1', { token, locale }).catch(
+          () => ({ unreadCount: 0 }),
+        ),
+      ]);
+      setJobs(Array.isArray(jobsRes) ? jobsRes : []);
+      setApps(Array.isArray(appsRes?.items) ? appsRes.items : []);
+      setUnreadCount(notifRes.unreadCount ?? 0);
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : t.errors.BUSINESS_NOT_VERIFIED);
+      setDataError(err instanceof Error ? err.message : t.dashboard.loadError);
+    } finally {
+      setLoadingData(false);
     }
-  };
+  }, [token, selectedBizId, locale, t.dashboard.loadError, t.offline.offlineBanner]);
 
-  const totalFilledSlots = jobs.reduce((sum, j) => sum + (j.acceptedCount ?? 0), 0);
+  useEffect(() => {
+    if (selectedBizId) {
+      void loadShopData();
+    }
+  }, [selectedBizId, loadShopData]);
+
+  if (bizLoading) {
+    return (
+      <div className="ks-container" style={{ padding: '24px 16px' }}>
+        <LoadingState />
+      </div>
+    );
+  }
+
+  if (bizError) {
+    return (
+      <div className="ks-container" style={{ padding: '24px 16px' }}>
+        <ErrorState message={bizError} onRetry={() => void reloadBusinesses()} />
+      </div>
+    );
+  }
+
+  const activeJobsCount = jobs.filter((j) => j.status === 'ACTIVE').length;
+  const acceptedWorkersCount = jobs.reduce((sum, j) => sum + (j.acceptedCount ?? 0), 0);
+  const recentJobs = jobs.slice(0, 4);
 
   return (
-    <div className="ks-container" style={{ padding: '24px 16px', display: 'grid', gap: '20px' }}>
-      <h1 style={{ margin: 0, color: 'var(--ks-navy)' }}>{t.business.portalTitle}</h1>
-      {statusMsg && <div className="ks-badge-warn">{statusMsg}</div>}
-
-      {/* Screen 6 Owner KPI Cards */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-          gap: '12px',
-        }}
-      >
-        <div className="ks-card">
-          <div style={{ fontSize: '13px', color: 'var(--ks-text-muted)' }}>
-            {t.business.totalJobs}
-          </div>
-          <div style={{ fontSize: '26px', fontWeight: 800, color: 'var(--ks-navy)' }}>
-            {jobs.length}
-          </div>
-        </div>
-        <div className="ks-card">
-          <div style={{ fontSize: '13px', color: 'var(--ks-text-muted)' }}>
-            {t.dashboard.totalApplications}
-          </div>
-          <div style={{ fontSize: '26px', fontWeight: 800, color: 'var(--ks-navy)' }}>
-            {applications.length}
-          </div>
-        </div>
-        <div className="ks-card">
-          <div style={{ fontSize: '13px', color: 'var(--ks-text-muted)' }}>
-            {t.dashboard.filledSlots}
-          </div>
-          <div style={{ fontSize: '26px', fontWeight: 800, color: 'var(--ks-navy)' }}>
-            {totalFilledSlots}
-          </div>
-        </div>
-      </div>
-
-      <div className="ks-card" style={{ display: 'grid', gap: '10px' }}>
-        <h2 style={{ margin: 0, color: 'var(--ks-navy)' }}>{t.business.myBusinesses}</h2>
-        {businesses.map((b) => (
+    <div style={{ display: 'grid', gap: '20px', paddingBottom: '28px' }}>
+      {/* Navy Header with Yellow Wave (matching showcase.png Top-Right Owner Card) */}
+      <NavyWaveHeader paddingTop="22px" paddingBottom="20px">
+        <div style={{ display: 'grid', gap: '12px' }}>
           <div
-            key={b.id}
             style={{
-              padding: '12px',
-              border: '1px solid var(--ks-border)',
-              borderRadius: '10px',
-              display: 'grid',
-              gap: '8px',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '8px',
-              }}
-            >
-              <div>
-                <strong>{b.name}</strong> ({b.businessType}) — {b.verificationStatus}
-              </div>
-              <button
-                type="button"
-                className={`ks-btn ${selectedBizId === b.id ? 'ks-btn-navy' : 'ks-btn-outline'}`}
-                onClick={() => setSelectedBizId(b.id)}
-              >
-                {b.verificationStatus}
-              </button>
-            </div>
-            {b.verificationStatus === 'PENDING' && (
-              <div className="ks-badge-warn">{t.business.pendingBadge}</div>
-            )}
-            {b.verificationStatus === 'VERIFIED' && (
-              <div style={{ fontSize: '13px', color: 'var(--ks-success)' }}>
-                {t.business.verifiedBadge}
-              </div>
-            )}
-            {(b.verificationStatus === 'REJECTED' || b.verificationStatus === 'SUSPENDED') && (
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                <span style={{ color: 'var(--ks-error)', fontSize: '13px' }}>
-                  {b.rejectionReason ?? b.correctionNotes ?? t.business.rejectedBadge}
-                </span>
-                <button
-                  type="button"
-                  className="ks-btn ks-btn-outline"
-                  onClick={async () => {
-                    const reason = window.prompt(t.reports.submitAppeal);
-                    if (!reason || reason.trim().length < 10) return;
-                    await apiFetch(`/businesses/${b.id}/appeal`, {
-                      method: 'POST',
-                      token,
-                      locale,
-                      body: JSON.stringify({ reason }),
-                    });
-                    setStatusMsg(t.reports.submitAppeal);
-                  }}
-                >
-                  {t.reports.submitAppeal}
-                </button>
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-          gap: '20px',
-        }}
-      >
-        <div className="ks-card" style={{ display: 'grid', gap: '10px' }}>
-          <h2 style={{ margin: 0, color: 'var(--ks-navy)' }}>{t.business.registerTitle}</h2>
-          <input
-            className="ks-input"
-            placeholder={t.business.businessName}
-            value={bizName}
-            onChange={(e) => setBizName(e.target.value)}
-          />
-          <input
-            className="ks-input"
-            placeholder={t.business.businessType}
-            value={bizType}
-            onChange={(e) => setBizType(e.target.value)}
-          />
-          <select
-            className="ks-input"
-            value={bizCatId}
-            onChange={(e) => setBizCatId(e.target.value)}
-          >
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.displayName}
-              </option>
-            ))}
-          </select>
-          <select
-            className="ks-input"
-            value={bizVillageId}
-            onChange={(e) => setBizVillageId(e.target.value)}
-          >
-            {villages.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.marathiName ?? v.canonicalName}
-              </option>
-            ))}
-          </select>
-          <input
-            className="ks-input"
-            placeholder={t.business.addressLine}
-            value={bizAddress}
-            onChange={(e) => setBizAddress(e.target.value)}
-          />
-          <button type="button" className="ks-btn ks-btn-primary" onClick={handleRegisterBusiness}>
-            {t.business.submitForVerification}
-          </button>
-        </div>
-
-        <div className="ks-card" style={{ display: 'grid', gap: '10px' }}>
-          <h2 style={{ margin: 0, color: 'var(--ks-navy)' }}>{t.business.postNewJob}</h2>
-          <select
-            className="ks-input"
-            value={jobCatId}
-            onChange={(e) => setJobCatId(e.target.value)}
-          >
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.displayName}
-              </option>
-            ))}
-          </select>
-          <input
-            className="ks-input"
-            placeholder={t.jobs.jobTitleLabel}
-            value={jobTitle}
-            onChange={(e) => setJobTitle(e.target.value)}
-          />
-          <textarea
-            className="ks-input"
-            style={{ minHeight: '90px' }}
-            placeholder={t.jobs.jobDescriptionLabel}
-            value={jobDesc}
-            onChange={(e) => setJobDesc(e.target.value)}
-          />
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {[
-              [PaymentType.DAILY, t.jobs.daily],
-              [PaymentType.MONTHLY, t.jobs.monthly],
-              [PaymentType.PER_PIECE, t.jobs.perPiece],
-              [PaymentType.HOURLY, t.jobs.hourly],
-              [PaymentType.FIXED, t.jobs.fixed],
-            ].map(([val, label]) => (
-              <button
-                key={val}
-                type="button"
-                className={`ks-btn ${paymentType === val ? 'ks-btn-navy' : 'ks-btn-outline'}`}
-                onClick={() => setPaymentType(val as PaymentType)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-            <input
-              className="ks-input"
-              type="number"
-              placeholder={t.jobs.rateAmountLabel}
-              value={rateAmount}
-              onChange={(e) => setRateAmount(e.target.value)}
-            />
-            <input
-              className="ks-input"
-              type="number"
-              placeholder={t.jobs.workerCountLabel}
-              value={workerCount}
-              onChange={(e) => setWorkerCount(e.target.value)}
-            />
-          </div>
-          <input
-            className="ks-input"
-            placeholder={t.jobs.paymentUnitLabel}
-            value={paymentUnit}
-            onChange={(e) => setPaymentUnit(e.target.value)}
-          />
-          <select
-            className="ks-input"
-            value={workMode}
-            onChange={(e) => setWorkMode(e.target.value as WorkMode)}
-          >
-            <option value={WorkMode.ONSITE}>{t.jobs.onsite}</option>
-            <option value={WorkMode.REMOTE}>{t.jobs.remote}</option>
-            <option value={WorkMode.HYBRID}>{t.jobs.hybrid}</option>
-          </select>
-          <button type="button" className="ks-btn ks-btn-navy" onClick={handlePostJob}>
-            {t.jobs.publishJob}
-          </button>
-        </div>
-      </div>
-
-      <div className="ks-card" style={{ display: 'grid', gap: '10px' }}>
-        <h2 style={{ margin: 0, color: 'var(--ks-navy)' }}>{t.business.activeJobs}</h2>
-        {jobs.map((j) => (
-          <div
-            key={j.id}
-            style={{
-              padding: '12px',
-              border: '1px solid var(--ks-border)',
-              borderRadius: '10px',
               display: 'flex',
               justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
               flexWrap: 'wrap',
-              gap: '8px',
             }}
           >
-            <div>
-              <strong>{j.title}</strong> — ₹{j.rateAmount}/{j.paymentUnit} ({j.status})
+            <div style={{ display: 'grid', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '13px', color: 'var(--ks-pale-yellow)', fontWeight: 700 }}>
+                  {activeBiz ? activeBiz.name : t.business.portalTitle}
+                </span>
+                {activeBiz && <OwnerVerificationPill status={activeBiz.verificationStatus} />}
+              </div>
+              <h1 style={{ margin: 0, fontSize: '23px', lineHeight: 1.25 }}>
+                {t.dashboard.greeting}, {t.business.ownerGreeting}!
+              </h1>
             </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                type="button"
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {businesses.length > 1 && (
+                <select
+                  aria-label={t.business.selectShopLabel}
+                  className="ks-input"
+                  value={selectedBizId}
+                  onChange={(e) => setSelectedBizId(e.target.value)}
+                  style={{ width: 'auto', minHeight: '42px', padding: '6px 10px' }}
+                >
+                  {businesses.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <Link
+                href="/owner/notifications"
                 className="ks-btn ks-btn-outline"
-                onClick={async () => {
-                  await apiFetch(`/jobs/${j.id}/pause`, { method: 'POST', token, locale });
-                  const refreshed = await apiFetch<OwnerJobItem[]>(
-                    `/businesses/${selectedBizId}/jobs`,
-                    { token, locale },
-                  );
-                  setJobs(refreshed);
-                }}
+                style={{ minHeight: '42px' }}
               >
-                {t.jobs.pauseJob}
-              </button>
-              <button
-                type="button"
-                className="ks-btn ks-btn-outline"
-                onClick={async () => {
-                  await apiFetch(`/jobs/${j.id}/close`, { method: 'POST', token, locale });
-                  const refreshed = await apiFetch<OwnerJobItem[]>(
-                    `/businesses/${selectedBizId}/jobs`,
-                    { token, locale },
-                  );
-                  setJobs(refreshed);
-                }}
-              >
-                {t.jobs.closeJob}
-              </button>
+                {t.nav.notifications} ({unreadCount})
+              </Link>
             </div>
           </div>
-        ))}
-      </div>
+        </div>
+      </NavyWaveHeader>
 
-      <div className="ks-card" style={{ display: 'grid', gap: '10px' }}>
-        <h2 style={{ margin: 0, color: 'var(--ks-navy)' }}>
-          {t.applications.applicantsTitle} ({applications.length})
-        </h2>
-        {applications.map((app) => (
-          <div
-            key={app.id}
-            style={{
-              padding: '12px',
-              border: '1px solid var(--ks-border)',
-              borderRadius: '10px',
-              display: 'grid',
-              gap: '8px',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '8px',
-              }}
-            >
-              <div>
-                <strong>{app.worker.displayName}</strong> — {app.job.title} ({app.job.acceptedCount}
-                /{app.job.workerCount})
-              </div>
-              <span>
-                {app.status}
-                {app.pendingDurationHours > 0
-                  ? ` • ${t.applications.pendingDurationHours}: ${app.pendingDurationHours}`
-                  : ''}
-              </span>
-            </div>
-            <div style={{ fontSize: '13px', color: 'var(--ks-text-muted)' }}>
-              {app.worker.village?.marathiName ?? app.worker.village?.canonicalName ?? ''} •{' '}
-              {app.worker.experienceLevel} • {app.worker.availabilityStatus}
-            </div>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {app.status === 'PENDING' && (
-                <>
-                  <button
-                    type="button"
-                    className="ks-btn ks-btn-primary"
-                    onClick={async () => {
-                      try {
-                        await apiFetch(`/applications/${app.id}/decision`, {
-                          method: 'POST',
-                          token,
-                          locale,
-                          body: JSON.stringify({ decision: 'ACCEPT', ownerContactConsent: true }),
-                        });
-                        const res = await apiFetch<{ items: OwnerApplicationItem[] }>(
-                          `/businesses/${selectedBizId}/applications`,
-                          { token, locale },
-                        );
-                        setApplications(res.items);
-                      } catch (err) {
-                        setStatusMsg(
-                          err instanceof Error ? err.message : t.errors.CAPACITY_EXCEEDED,
-                        );
-                      }
-                    }}
-                  >
-                    {t.applications.acceptButton}
-                  </button>
-                  <button
-                    type="button"
-                    className="ks-btn ks-btn-outline"
-                    onClick={async () => {
-                      if (!window.confirm(t.applications.confirmRejectPrompt)) return;
-                      await apiFetch(`/applications/${app.id}/decision`, {
-                        method: 'POST',
-                        token,
-                        locale,
-                        body: JSON.stringify({ decision: 'REJECT' }),
-                      });
-                      const res = await apiFetch<{ items: OwnerApplicationItem[] }>(
-                        `/businesses/${selectedBizId}/applications`,
-                        { token, locale },
-                      );
-                      setApplications(res.items);
-                    }}
-                  >
-                    {t.applications.rejectButton}
-                  </button>
-                </>
-              )}
-              {app.status === 'ACCEPTED' && (
-                <>
-                  <button
-                    type="button"
-                    className="ks-btn ks-btn-navy"
-                    onClick={async () => {
-                      try {
-                        const c = await apiFetch<{
-                          phone: string | null;
-                          whatsappUri: string | null;
-                        }>(`/applications/${app.id}/contact`, { token, locale });
-                        setAppContacts((prev) => ({ ...prev, [app.id]: c }));
-                      } catch (err) {
-                        setStatusMsg(err instanceof Error ? err.message : t.contact.consentPending);
-                      }
-                    }}
-                  >
-                    {t.contact.approvedContactTitle}
-                  </button>
-                  <button
-                    type="button"
-                    className="ks-btn ks-btn-outline"
-                    onClick={async () => {
-                      await apiFetch(`/applications/${app.id}/decision`, {
-                        method: 'POST',
-                        token,
-                        locale,
-                        body: JSON.stringify({ decision: 'CANCEL_ACCEPTANCE' }),
-                      });
-                      const res = await apiFetch<{ items: OwnerApplicationItem[] }>(
-                        `/businesses/${selectedBizId}/applications`,
-                        { token, locale },
-                      );
-                      setApplications(res.items);
-                    }}
-                  >
-                    {t.applications.cancelAcceptanceButton}
-                  </button>
-                </>
-              )}
-            </div>
-            {appContacts[app.id] && (
-              <div className="ks-badge-warn">
-                {appContacts[app.id].phone}{' '}
-                {appContacts[app.id].whatsappUri && (
-                  <a href={appContacts[app.id].whatsappUri!} target="_blank" rel="noreferrer">
-                    • {t.contact.whatsappOption}
-                  </a>
-                )}
+      <div className="ks-container" style={{ display: 'grid', gap: '20px' }}>
+        {!activeBiz ? (
+          <EmptyState
+            message={t.business.noBusinessesYet}
+            ctaLabel={t.business.registerShopCta}
+            ctaHref="/owner/profile"
+          />
+        ) : (
+          <>
+            {activeBiz.verificationStatus === 'PENDING' && (
+              <div
+                className="ks-badge-warn"
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span>{t.business.pendingBadge}</span>
+                <Link
+                  href="/owner/profile"
+                  className="ks-btn ks-btn-outline"
+                  style={{ minHeight: '40px' }}
+                >
+                  {t.nav.businessProfile}
+                </Link>
               </div>
             )}
-          </div>
-        ))}
+
+            {(activeBiz.verificationStatus === 'REJECTED' ||
+              activeBiz.verificationStatus === 'SUSPENDED') && (
+              <div
+                className="ks-card"
+                style={{
+                  background: 'var(--ks-error-bg)',
+                  borderColor: '#FECACA',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span style={{ color: 'var(--ks-error)', fontWeight: 700 }}>
+                  {activeBiz.rejectionReason ??
+                    activeBiz.correctionNotes ??
+                    t.business.rejectedBadge}
+                </span>
+                <Link
+                  href="/owner/profile"
+                  className="ks-btn ks-btn-outline"
+                  style={{ minHeight: '40px' }}
+                >
+                  {t.nav.businessProfile}
+                </Link>
+              </div>
+            )}
+
+            {dataError && <ErrorState message={dataError} onRetry={() => void loadShopData()} />}
+
+            {/* 4 KPI Stat Cards (matching showcase.png Owner Dashboard) */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                gap: '12px',
+              }}
+            >
+              <Link
+                href="/owner/jobs"
+                className="ks-card"
+                style={{ display: 'grid', gap: '4px', textAlign: 'center' }}
+              >
+                <span style={{ fontSize: '28px', fontWeight: 800, color: 'var(--ks-navy)' }}>
+                  {activeJobsCount}
+                </span>
+                <span style={{ fontSize: '13px', color: 'var(--ks-text-muted)', fontWeight: 600 }}>
+                  {t.business.activeJobs}
+                </span>
+              </Link>
+
+              <Link
+                href="/owner/applicants"
+                className="ks-card"
+                style={{ display: 'grid', gap: '4px', textAlign: 'center' }}
+              >
+                <span style={{ fontSize: '28px', fontWeight: 800, color: 'var(--ks-navy)' }}>
+                  {apps.length}
+                </span>
+                <span style={{ fontSize: '13px', color: 'var(--ks-text-muted)', fontWeight: 600 }}>
+                  {t.dashboard.totalApplications}
+                </span>
+              </Link>
+
+              <Link
+                href="/owner/applicants"
+                className="ks-card"
+                style={{ display: 'grid', gap: '4px', textAlign: 'center' }}
+              >
+                <span style={{ fontSize: '28px', fontWeight: 800, color: 'var(--ks-success)' }}>
+                  {acceptedWorkersCount}
+                </span>
+                <span style={{ fontSize: '13px', color: 'var(--ks-text-muted)', fontWeight: 600 }}>
+                  {t.dashboard.filledSlots}
+                </span>
+              </Link>
+
+              <Link
+                href="/owner/jobs"
+                className="ks-card"
+                style={{ display: 'grid', gap: '4px', textAlign: 'center' }}
+              >
+                <span style={{ fontSize: '28px', fontWeight: 800, color: 'var(--ks-navy)' }}>
+                  {jobs.length}
+                </span>
+                <span style={{ fontSize: '13px', color: 'var(--ks-text-muted)', fontWeight: 600 }}>
+                  {t.business.totalJobs}
+                </span>
+              </Link>
+            </div>
+
+            {/* Primary CTA: + Post New Job */}
+            <Link
+              href="/owner/post-job"
+              className="ks-btn ks-btn-primary"
+              style={{ width: '100%', minHeight: '52px', fontSize: '16px', fontWeight: 800 }}
+            >
+              {t.business.postNewJob}
+            </Link>
+
+            {/* Recent Jobs */}
+            <section style={{ display: 'grid', gap: '12px' }}>
+              <div
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+              >
+                <h2 style={{ margin: 0, fontSize: '19px', color: 'var(--ks-navy)' }}>
+                  {t.business.recentJobsTitle}
+                </h2>
+                <Link
+                  href="/owner/jobs"
+                  style={{ fontSize: '14px', fontWeight: 700, color: 'var(--ks-navy)' }}
+                >
+                  {t.common.viewAll} →
+                </Link>
+              </div>
+
+              {loadingData ? (
+                <LoadingState />
+              ) : recentJobs.length === 0 ? (
+                <EmptyState
+                  message={t.jobs.noOwnerJobs}
+                  ctaLabel={t.business.postNewJob}
+                  ctaHref="/owner/post-job"
+                />
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                    gap: '12px',
+                  }}
+                >
+                  {recentJobs.map((job) => {
+                    const jobApps = apps.filter((a) => a.job.id === job.id).length;
+                    const villageName = job.village
+                      ? locale === 'hi'
+                        ? (job.village.hindiName ?? job.village.canonicalName)
+                        : locale === 'mr'
+                          ? (job.village.marathiName ?? job.village.canonicalName)
+                          : job.village.canonicalName
+                      : '';
+                    return (
+                      <article
+                        key={job.id}
+                        className="ks-card"
+                        style={{ display: 'grid', gap: '10px' }}
+                      >
+                        <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
+                          <CategoryVisual
+                            iconKey={job.category?.iconKey ?? 'store'}
+                            size={54}
+                            variant="photo"
+                            alt={job.title}
+                          />
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <strong
+                              style={{
+                                color: 'var(--ks-navy)',
+                                fontSize: '16px',
+                                display: 'block',
+                              }}
+                            >
+                              {job.title}
+                            </strong>
+                            <div
+                              style={{
+                                fontSize: '13px',
+                                color: 'var(--ks-text-muted)',
+                                marginTop: '2px',
+                              }}
+                            >
+                              {job.workerCount} {t.jobs.workersNeededShort} • {villageName}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: '8px',
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              gap: '6px',
+                              flexWrap: 'wrap',
+                              alignItems: 'center',
+                            }}
+                          >
+                            <span
+                              className="ks-pill"
+                              style={{
+                                background:
+                                  job.status === 'ACTIVE'
+                                    ? 'var(--ks-success-bg)'
+                                    : 'var(--ks-pale-yellow)',
+                                color:
+                                  job.status === 'ACTIVE' ? 'var(--ks-success)' : 'var(--ks-navy)',
+                              }}
+                            >
+                              {job.status === 'ACTIVE'
+                                ? t.jobs.statusACTIVE
+                                : job.status === 'PAUSED'
+                                  ? t.jobs.statusPAUSED
+                                  : t.jobs.statusCLOSED}
+                            </span>
+                            <span
+                              style={{
+                                fontSize: '13px',
+                                fontWeight: 700,
+                                color: 'var(--ks-success)',
+                              }}
+                            >
+                              ₹{job.rateAmount}/{job.paymentUnit}
+                            </span>
+                          </div>
+                          <Link
+                            href={`/owner/applicants?jobId=${job.id}`}
+                            style={{
+                              fontSize: '13px',
+                              fontWeight: 700,
+                              color: 'var(--ks-navy)',
+                              textDecoration: 'underline',
+                            }}
+                          >
+                            {t.nav.applicants} ({jobApps})
+                          </Link>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </>
+        )}
       </div>
     </div>
+  );
+}
+
+export default function OwnerDashboardPage() {
+  return (
+    <OwnerAuthGuard>
+      <OwnerDashboardContent />
+    </OwnerAuthGuard>
   );
 }

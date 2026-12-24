@@ -3,54 +3,139 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { UserRole } from '@kaamsetu/shared';
+import { ADMIN_ROLES, UserRole } from '@kaamsetu/shared';
+import { ADMIN_TAB_EVENT, AdminTabKey, dispatchAdminTab, parseAdminTab } from '@/lib/admin-nav';
 import { useAuth } from './AuthProvider';
 import { useI18n } from './I18nProvider';
 import { apiFetch } from '@/lib/api';
 
-const HIDE_BOTTOM_BAR_PREFIXES = ['/owner', '/admin', '/login', '/register', '/forbidden'];
+const HIDE_BOTTOM_BAR_PREFIXES = ['/admin/login', '/login', '/register', '/forbidden'];
+
+type NavIcon = 'home' | 'apps' | 'bell' | 'user' | 'briefcase' | 'shield';
+
+interface BottomNavItem {
+  href: string;
+  label: string;
+  badge: number;
+  icon: NavIcon;
+  exact?: boolean;
+  adminTab?: AdminTabKey;
+}
 
 export function MobileBottomBar() {
   const pathname = usePathname();
   const { token, user } = useAuth();
   const { locale, t } = useI18n();
   const [unreadCount, setUnreadCount] = useState(0);
+  const [activeAdminTab, setActiveAdminTab] = useState<AdminTabKey>('OVERVIEW');
+
+  const isWorker = user?.role === UserRole.WORKER;
+  const isOwner = user?.role === UserRole.BUSINESS_OWNER;
+  const isAdmin = Boolean(user && (ADMIN_ROLES as readonly string[]).includes(user.role));
 
   const shouldHide =
     !user ||
-    user.role !== UserRole.WORKER ||
+    (!isWorker && !isOwner && !(isAdmin && pathname.startsWith('/admin'))) ||
     HIDE_BOTTOM_BAR_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ||
     pathname === '/';
 
   useEffect(() => {
-    if (shouldHide || !token) return;
+    if (typeof window === 'undefined') return;
+    const sync = () => {
+      setActiveAdminTab(parseAdminTab(new URLSearchParams(window.location.search).get('tab')));
+    };
+    const onTab = (ev: Event) => {
+      const custom = ev as CustomEvent<AdminTabKey>;
+      if (custom.detail) setActiveAdminTab(parseAdminTab(custom.detail));
+    };
+    sync();
+    window.addEventListener(ADMIN_TAB_EVENT, onTab);
+    return () => window.removeEventListener(ADMIN_TAB_EVENT, onTab);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (shouldHide || !isWorker || !token) return;
     apiFetch<{ unreadCount: number }>('/me/notifications?limit=1', { token, locale })
       .then((res) => setUnreadCount(res.unreadCount))
       .catch(() => undefined);
-  }, [shouldHide, token, locale, pathname]);
+  }, [shouldHide, isWorker, token, locale, pathname]);
 
   if (shouldHide) return null;
 
-  const items = [
-    { href: '/worker', label: t.common.home, badge: 0, icon: 'home' as const },
-    { href: '/applications', label: t.nav.myApplications, badge: 0, icon: 'apps' as const },
-    {
-      href: '/notifications',
-      label: t.nav.notifications,
-      badge: unreadCount,
-      icon: 'bell' as const,
-    },
-    { href: '/worker/profile', label: t.nav.profile, badge: 0, icon: 'user' as const },
-  ];
+  const items: BottomNavItem[] = isAdmin
+    ? [
+        {
+          href: '/admin',
+          label: t.nav.ownerDashboard,
+          badge: 0,
+          icon: 'home',
+          adminTab: 'OVERVIEW',
+        },
+        {
+          href: '/admin?tab=SHOPS',
+          label: t.nav.businesses,
+          badge: 0,
+          icon: 'briefcase',
+          adminTab: 'SHOPS',
+        },
+        {
+          href: '/admin?tab=VERIFICATION',
+          label: t.nav.verification,
+          badge: 0,
+          icon: 'shield',
+          adminTab: 'VERIFICATION',
+        },
+        {
+          href: '/admin?tab=COMPLAINTS',
+          label: t.nav.reports,
+          badge: 0,
+          icon: 'bell',
+          adminTab: 'COMPLAINTS',
+        },
+      ]
+    : isOwner
+      ? [
+          {
+            href: '/owner',
+            label: t.nav.ownerDashboard,
+            badge: 0,
+            icon: 'home',
+            exact: true,
+          },
+          { href: '/owner/jobs', label: t.nav.myJobs, badge: 0, icon: 'briefcase' },
+          { href: '/owner/applicants', label: t.nav.applicants, badge: 0, icon: 'apps' },
+          { href: '/owner/profile', label: t.nav.profile, badge: 0, icon: 'user' },
+        ]
+      : [
+          { href: '/worker', label: t.common.home, badge: 0, icon: 'home' },
+          { href: '/applications', label: t.nav.myApplications, badge: 0, icon: 'apps' },
+          {
+            href: '/notifications',
+            label: t.nav.notifications,
+            badge: unreadCount,
+            icon: 'bell',
+          },
+          { href: '/worker/profile', label: t.nav.profile, badge: 0, icon: 'user' },
+        ];
 
   return (
     <nav className="ks-bottom-bar" aria-label="Mobile bottom navigation">
       {items.map((item) => {
-        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const active = item.adminTab
+          ? activeAdminTab === item.adminTab
+          : item.exact
+            ? pathname === item.href
+            : pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (
           <Link
             key={item.href}
             href={item.href}
+            onClick={(e) => {
+              if (item.adminTab && pathname === '/admin') {
+                e.preventDefault();
+                dispatchAdminTab(item.adminTab);
+              }
+            }}
             style={{
               display: 'flex',
               flexDirection: 'column',
@@ -74,6 +159,25 @@ export function MobileBottomBar() {
                     stroke="currentColor"
                     strokeWidth={active ? 2.4 : 1.8}
                     fill={active ? 'var(--ks-pale-yellow)' : 'none'}
+                  />
+                )}
+                {item.icon === 'briefcase' && (
+                  <path
+                    d="M16 7V5A2 2 0 0 0 14 3H10A2 2 0 0 0 8 5V7M4 7H20A1 1 0 0 1 21 8V19A1 1 0 0 1 20 20H4A1 1 0 0 1 3 19V8A1 1 0 0 1 4 7Z"
+                    stroke="currentColor"
+                    strokeWidth={active ? 2.4 : 1.8}
+                    fill={active ? 'var(--ks-pale-yellow)' : 'none'}
+                    strokeLinecap="round"
+                  />
+                )}
+                {item.icon === 'shield' && (
+                  <path
+                    d="M12 3L4 6.5V12C4 16.8 7.4 20.6 12 22C16.6 20.6 20 16.8 20 12V6.5L12 3ZM9.5 12.2L11.2 14L15 10"
+                    stroke="currentColor"
+                    strokeWidth={active ? 2.4 : 1.8}
+                    fill={active ? 'var(--ks-pale-yellow)' : 'none'}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
                   />
                 )}
                 {item.icon === 'apps' && (
